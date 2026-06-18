@@ -54,7 +54,8 @@ doesn't know how to store.
 | [`pipeline/generate_sample_data.py`](pipeline/generate_sample_data.py) | Synthetic `SL4:` payload generator (the source of the sample data) |
 | [`data/sample_runs.txt`](data/sample_runs.txt) | 400 synthetic runs, ready to ingest |
 | [`docs/telemetry-report.md`](docs/telemetry-report.md) | Full technical write-up: design rationale, schema evolution v1→v5, every query explained |
-| [`docs/dashboard/`](docs/dashboard/) | BI / Power BI layer (in progress) |
+| [`docs/dashboard/`](docs/dashboard/) | Charts (PNG) and CSVs exported for Power BI |
+| [`pipeline/generate_charts.py`](pipeline/generate_charts.py) | Generates all dashboard charts from the database |
 
 ---
 
@@ -82,6 +83,26 @@ pip install psycopg2-binary
 python pipeline/ingest_runs.py data/sample_runs.txt postgresql:///sinless_land
 psql -d sinless_land -f sql/queries.sql
 ```
+
+---
+
+## Dashboard
+
+Charts generated from the 400 synthetic runs via `pipeline/generate_charts.py`.
+
+| Run outcomes | Moral routes |
+|---|---|
+| ![outcomes](docs/dashboard/charts/01_outcome_distribution.png) | ![routes](docs/dashboard/charts/03_moral_routes.png) |
+
+| Death by floor | Dead card detector |
+|---|---|
+| ![floors](docs/dashboard/charts/02_death_by_floor.png) | ![deadcards](docs/dashboard/charts/05_dead_cards.png) |
+
+| Difficulty curve | Defense usage |
+|---|---|
+| ![difficulty](docs/dashboard/charts/06_difficulty_curve.png) | ![defense](docs/dashboard/charts/07_defense_usage.png) |
+
+To regenerate: `python pipeline/generate_charts.py runs.db`
 
 ---
 
