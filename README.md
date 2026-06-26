@@ -89,18 +89,37 @@ psql -d sinless_land -f sql/queries.sql
 ## Dashboard
 
 Charts generated from the 400 synthetic runs via `pipeline/generate_charts.py`.
+The seven primary charts map **one-to-one to the seven research questions** of
+the project; four supplementary charts are design-tuning tools. Every figure
+carries a research-question badge and a data-driven verdict.
 
-| Run outcomes | Moral routes |
-|---|---|
-| ![outcomes](docs/dashboard/charts/01_outcome_distribution.png) | ![routes](docs/dashboard/charts/03_moral_routes.png) |
+**Primary — one chart per research question**
 
-| Death by floor | Dead card detector |
+| Q1 · Moral routes | Q2 · Card pick vs skip |
 |---|---|
-| ![floors](docs/dashboard/charts/02_death_by_floor.png) | ![deadcards](docs/dashboard/charts/05_dead_cards.png) |
+| ![q1](docs/dashboard/charts/q1_moral_routes.png) | ![q2](docs/dashboard/charts/q2_card_pick_skip.png) |
+
+| Q3 · Death by floor | Q4 · Gold economy |
+|---|---|
+| ![q3](docs/dashboard/charts/q3_death_by_floor.png) | ![q4](docs/dashboard/charts/q4_gold_economy.png) |
+
+| Q5 · Moral treatment by species | Q6 · Run duration |
+|---|---|
+| ![q5](docs/dashboard/charts/q5_species_morality.png) | ![q6](docs/dashboard/charts/q6_run_duration.png) |
+
+| Q7 · Winning deck composition | |
+|---|---|
+| ![q7](docs/dashboard/charts/q7_winning_deck.png) | |
+
+**Supplementary — design-tuning tools**
+
+| Run outcomes | Dead card detector |
+|---|---|
+| ![s1](docs/dashboard/charts/s1_outcome_distribution.png) | ![s2](docs/dashboard/charts/s2_dead_cards.png) |
 
 | Difficulty curve | Defense usage |
 |---|---|
-| ![difficulty](docs/dashboard/charts/06_difficulty_curve.png) | ![defense](docs/dashboard/charts/07_defense_usage.png) |
+| ![s3](docs/dashboard/charts/s3_difficulty_curve.png) | ![s4](docs/dashboard/charts/s4_defense_usage.png) |
 
 To regenerate: `python pipeline/generate_charts.py runs.db`
 
