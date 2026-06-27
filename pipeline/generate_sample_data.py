@@ -1,12 +1,12 @@
 """
-generate_sample_data.py — Emit synthetic "SL4:" telemetry payloads.
+generate_sample_data.py — Emit synthetic "SL6:" telemetry payloads.
 
 The real pipeline ingests run reports submitted by players. To keep this
 showcase repo free of any real player data (and LGPD-clean), this script
 fabricates statistically plausible runs and encodes them in the exact same
 wire format the game produces:
 
-    SL4:<base64( gzip( json(run) ) )>
+    SL6:<base64( gzip( json(run) ) )>
 
 The output file can be fed straight into the ingester:
 
@@ -17,9 +17,11 @@ Every field is shaped to satisfy the schema's CHECK constraints and foreign
 keys (room_type 0-6, the four seeded species, the outcome / fate enums), so
 the generated file ingests with zero failures.
 
-Schema version 4 is emitted: it carries karma, rooms, card economy, final
-deck, per-battle telemetry, per-card play counters, and defense stats —
-everything the v4 ingester knows how to store.
+Schema version 6 is emitted: on top of v4 (karma, rooms, card economy, final
+deck, per-battle telemetry, per-card play counters, defense stats) it adds
+the v5 captures (event_choices + meta-progression points) and the v6 captures
+(per-enemy damage_dealt + campfire_rests) — everything the v6 ingester knows
+how to store.
 """
 
 from __future__ import annotations
@@ -32,11 +34,25 @@ import sys
 import uuid
 from datetime import datetime, timedelta, timezone
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 6
 WIRE_PREFIX = f"SL{SCHEMA_VERSION}:"
 
 LOCALES = ["pt_BR", "pt_BR", "pt_BR", "en_GB"]  # weighted toward pt_BR
 SPECIES = ["saci", "cururupeba", "cururupeba_ancia", "ipupiara"]
+
+# Event rooms (v5). Each event has a small set of designer-tagged options;
+# gold_delta is the cruzeiros gain/loss directly tied to the choice.
+EVENTS = {
+    "rivalidade":   ["c1", "c2", "c3"],
+    "oferenda_rio": ["aceitar", "recusar"],
+    "brasas_tribo": ["ajudar", "ignorar", "explorar"],
+}
+
+# Meta-progression point sources (v5). Mirrors Points.by_source in the game.
+POINT_SOURCES = ["combat", "pacify", "clean", "minigame", "run_complete"]
+# Unlockable items pool (v5). A run reports the set unlocked so far.
+UNLOCKABLES = ["card_riposte", "card_offering", "skin_default",
+               "relic_amulet", "card_second_wind", "skin_noturno"]
 
 # Room.Type enum order, matching the room_type lookup table.
 ROOM_TYPES = {
@@ -131,11 +147,16 @@ def _battles(max_floor: int, play_style: str, died: bool) -> list[dict]:
                 fate = random.choices(ENEMY_FATES, weights=[0.6, 0.2, 0.1, 0.1])[0]
             else:
                 fate = random.choice(ENEMY_FATES)
+            # v6: damage_dealt = HP this enemy removed from the player.
+            # Pacified/survived enemies tend to land less; killed enemies
+            # traded more blows before going down.
+            dealt = random.randint(0, 4) if fate == "pacified" else random.randint(0, 14)
             enemies.append({
                 "species": random.choice(SPECIES if not is_boss else ["cururupeba_ancia", "ipupiara"]),
                 "slot": slot,
                 "fate": fate,
                 "damage_taken": random.randint(0, 18),
+                "damage_dealt": dealt,
             })
 
         fates = {e["fate"] for e in enemies}
@@ -219,6 +240,55 @@ def _defense_stats() -> dict:
     }
 
 
+def _event_choices(rooms: dict, max_floor: int) -> list[dict]:
+    """One entry per EVENT room (room type 6) visited this run (v5)."""
+    n_events = int(rooms.get("6", 0))
+    out = []
+    for _ in range(n_events):
+        event_id = random.choice(list(EVENTS.keys()))
+        choice_id = random.choice(EVENTS[event_id])
+        # Some choices grant gold, some cost it, most are neutral-ish.
+        gold_delta = random.choice([0, 0, 0, 25, 50, -20, -40])
+        out.append({
+            "floor": random.randint(1, max(1, max_floor)),
+            "event_id": event_id,
+            "choice_id": choice_id,
+            "gold_delta": gold_delta,
+        })
+    return out
+
+
+def _campfire_rests(rooms: dict, max_floor: int) -> list[dict]:
+    """One entry per CAMPFIRE room (room type 3) where the player chose to
+    rest instead of removing a card (v6). ~60% rest, ~40% remove."""
+    n_campfires = int(rooms.get("3", 0))
+    out = []
+    for _ in range(n_campfires):
+        if random.random() < 0.6:  # rested (the other 40% removed a card)
+            out.append({
+                "floor": random.randint(1, max(1, max_floor)),
+                "heal": random.randint(8, 30),
+            })
+    return out
+
+
+def _points(play_style: str, outcome: str, max_floor: int) -> dict:
+    """Meta-progression points snapshot (v5): total + per-source breakdown
+    + the set of items unlocked so far."""
+    by_source = {
+        "combat": random.randint(0, 60),
+        "pacify": random.randint(0, 60) if play_style != "aggressive" else random.randint(0, 20),
+        "clean": random.randint(0, 30),
+        "minigame": random.randint(0, 25),
+        "run_complete": 50 if outcome == "boss_win" else 0,
+    }
+    total = sum(by_source.values()) + max_floor * 5
+    # More unlocks the further the player has progressed overall.
+    n_unlocked = min(len(UNLOCKABLES), random.randint(0, 2) + (max_floor // 3))
+    unlocked = random.sample(UNLOCKABLES, k=n_unlocked) if n_unlocked else []
+    return {"total": total, "by_source": by_source, "unlocked": unlocked}
+
+
 def make_run(when: datetime) -> dict:
     play_style = random.choice(["pacifist", "aggressive", "balanced"])
     outcome = _weighted_outcome()
@@ -264,6 +334,11 @@ def make_run(when: datetime) -> dict:
         "battles": _battles(max_floor, play_style, died),
         "card_plays": _card_plays(deck),
         "defense_stats": _defense_stats(),
+        # v5: decomposed event-room choices + meta-progression points.
+        "event_choices": _event_choices(rooms, max_floor),
+        "points": _points(play_style, outcome, max_floor),
+        # v6: campfire rests (per-enemy damage_dealt is added inside _battles).
+        "campfire_rests": _campfire_rests(rooms, max_floor),
     }
 
 

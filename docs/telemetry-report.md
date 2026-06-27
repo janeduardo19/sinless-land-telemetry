@@ -5,7 +5,7 @@
 **Autor:** Jan Eduardo
 **Disciplina:** Banco de Dados
 **Data:** 2026-05 (última atualização: 2026-06-01)
-**Versão do esquema descrita:** `schema_version 4` (formato de fio `SL4:`)
+**Versão do esquema descrita:** `schema_version 6` (formato de fio `SL6:`)
 **Versão do jogo:** v0.4 (em desenvolvimento — v0.1 publicada em itch.io)
 
 ---
@@ -99,7 +99,7 @@ O pipeline completo, da geração do dado ao banco:
 Implementado como autoload `RunTracker.gd` em GDScript. Acumula em memória:
 
 - `run_id` (UUID-ish hex, 16 bytes aleatórios via `Crypto.new()`)
-- `schema_version` (inteiro, atualmente `1`)
+- `schema_version` (inteiro, atualmente `6`)
 - Timestamps Unix de início e fim
 - `outcome`: `"in_progress"` → `"boss_win"` | `"died"` | `"abandoned"`
 - `locale`, `max_floor_reached`, contadores por tipo de sala visitada
@@ -367,9 +367,9 @@ A coleta foi desenhada para conformidade com a Lei Geral de Proteção de Dados 
 
 ## 8. Evolução de versão e trabalhos futuros
 
-### 8.1 Schema versionado: v1 → v2 → v3 → v4 (implementado)
+### 8.1 Schema versionado: v1 → v2 → v3 → v4 → v5 → v6 (implementado)
 
-O esquema descrito nas seções 5 e 6 corresponde ao **`schema_version 4`** atualmente em produção. As versões anteriores capturavam menos:
+O esquema atualmente em produção corresponde ao **`schema_version 6`** (prefixo de fio `SL6:`). Cada versão é um superset estrito da anterior — campos novos simplesmente não existem nos payloads antigos, então o banco aceita runs de qualquer combinação de versões. As capturas por versão:
 
 | Versão | Prefixo | O que captura |
 |---|---|---|
@@ -377,6 +377,8 @@ O esquema descrito nas seções 5 e 6 corresponde ao **`schema_version 4`** atua
 | 2 | `SL2:` | + Per-batalha (`battle`, `battle_enemy`): floor, turns, damage, outcome, fate por inimigo |
 | 3 | `SL3:` | + Per-carta (`card_play_count`): drawn vs played counters por card id |
 | 4 | `SL4:` | + Defesa ativa (`run_defense_stats`): triggers e successes de parry/dodge, block total ganho |
+| 5 | `SL5:` | + Eventos decompostos (`event_choice`) + pontos de meta-progressão (`run_points`, `run_points_by_source`, `run_points_unlocked`) |
+| 6 | `SL6:` | + `damage_dealt` por inimigo em `battle_enemy` (dano que o inimigo causou ao jogador) + descansos de fogueira (`campfire_rest`) |
 
 Adicionado em **v2**:
 | Tabela | Captura |
@@ -393,6 +395,20 @@ Adicionado em **v4**:
 | Tabela | Captura |
 |---|---|
 | `run_defense_stats (run_id, dodges_triggered, dodges_successful, parries_triggered, parries_successful, block_gained)` | Uso das três camadas defensivas (Bloqueio / Parry / Esquiva) por run |
+
+Adicionado em **v5**:
+| Tabela | Captura |
+|---|---|
+| `event_choice (run_id, floor, event_id, choice_id, gold_delta)` | Uma linha por evento narrativo resolvido — decompõe as escolhas de evento (antes aninhadas no payload) numa superfície própria de análise |
+| `run_points (run_id, total)` | Total de Pontos de Experiência ganhos na run |
+| `run_points_by_source (run_id, source, amount)` | Pontos por origem (combat / pacify / clean / minigame / run_complete) |
+| `run_points_unlocked (run_id, item_id)` | Itens desbloqueados até o fim da run (1:N) |
+
+Adicionado em **v6**:
+| Tabela / coluna | Captura |
+|---|---|
+| `battle_enemy.damage_dealt` (coluna nova) | HP que cada inimigo tirou DO jogador (pós-bloqueio, pós-parry); complementa `damage_taken` (dano do jogador no inimigo) |
+| `campfire_rest (run_id, floor, heal)` | Uma linha por fogueira em que o jogador escolheu descansar em vez de remover carta |
 
 Perguntas que **só** v2+ responde:
 - Em **qual andar** o jogador morre — não apenas qual andar foi o máximo da run, mas em qual encontro específico veio o golpe letal
@@ -411,6 +427,17 @@ Perguntas que **só** v4 responde:
 - **Taxa de sucesso de parry/dodge**: `successful / triggered`. Abaixo de 20% = timing punitivo demais; acima de 90% = sistema permissivo demais (sem ceiling de habilidade)
 - **Defesa ativa correlaciona com vitória?** Comparar uso médio entre `boss_win` e `died` valida (ou refuta) empiricamente a premissa de que skill em defesa importa
 
+Perguntas que **só** v5 responde:
+- **Qual ramo de cada evento vence?** Distribuição de `choice_id` por `event_id` — ex.: qual fork da Rivalidade é mais escolhido, jogadores pacifistas chegam a pegar o ouro da Oferenda?
+- **Eventos são economicamente neutros?** Soma de `gold_delta` por evento mostra se algum evento está dando/tirando cruzeiros demais
+- **Meta-progressão correlaciona com desfecho?** Cruzar `run_points.total` (e a quebra por origem) com `outcome` — jogadores com mais pontos vencem mais?
+- **Quais itens são desbloqueados primeiro?** Frequência em `run_points_unlocked` indica o ritmo de progressão de longo prazo
+
+Perguntas que **só** v6 responde:
+- **Quais espécies causam mais dano ao jogador?** `AVG(damage_dealt)` por `species_id` identifica os inimigos mais letais (distinto de quais são mais atacados/pacificados)
+- **Pacificar reduz o dano sofrido?** Comparar `damage_dealt` entre inimigos pacificados e mortos quantifica o custo/benefício de cada rota em HP
+- **Descansar ou afinar o deck?** Razão entre `campfire_rest` e remoções de carta na fogueira mostra qual decisão os jogadores preferem — e quanto HP um descanso de fato recupera (`AVG(heal)`)
+
 ### 8.2 Compatibilidade reversa
 
 A bump de versão é estritamente não-destrutiva:
@@ -419,19 +446,26 @@ A bump de versão é estritamente não-destrutiva:
 - Para v1, os campos novos (`battles`, `card_plays`, `defense_stats`) simplesmente não existem no JSON; os loops de inserção são no-ops.
 - Para v2, o `card_plays` e `defense_stats` dicts não existem; os loops de v3/v4 são no-ops.
 - Para v3, falta apenas `defense_stats` — loop v4 é no-op.
-- Para v4, todos os loops anteriores funcionam normalmente — cada versão é um superset estrito da anterior.
+- Para v4, faltam `event_choices` e `points` — loops v5 são no-op.
+- Para v5, falta `campfire_rests` e o campo `damage_dealt` por inimigo (que cai no DEFAULT 0 da coluna) — adições v6 são no-op.
+- Para v6 (atual), todos os loops funcionam — cada versão é um superset estrito da anterior.
 
 Isso permite que o banco contenha runs de qualquer combinação de versões. Queries que dependem só de v1 operam normalmente sobre tudo; queries v2+ filtram naturalmente via JOIN com `battle` (que está vazia para runs v1); queries v3+ filtram via JOIN com `card_play_count`.
 
-### 8.3 Próximos passos (planejados)
+### 8.3 Evolução desde v4 e próximos passos
 
-- **`schema_version 5`** — Event-choice decomposition + boss-pool tracking. Duas adições previstas:
-  - Tabela `event_choice (run_id, floor, event_name, choice_id, gold_delta)` — já capturamos as escolhas de eventos no JSON desde v1, mas elas vivem aninhadas no payload, não são decompostas. Uma tabela própria permite queries tipo "qual ramo da Rivalidade é mais escolhido" diretamente em SQL.
-  - Coluna `boss_species TEXT` em `run` (FK pra `species`) — v0.4 introduziu pool de 4 bosses sorteados por run; capturar qual boss apareceu em cada run permite análise tipo "Iara é mais letal que Curupira?", "qual boss é mais frequentemente pacificado?".
-- **`schema_version 6`** — Status effect telemetria. Com Vulnerable/Burning/Charmed (v0.4) e status futuros, uma tabela `status_effect_application (run_id, battle_id, status_id, source, applied_to, stacks, turns)` daria métricas sobre uso e impacto: "Vulnerable é aplicado em quantas runs?", "Burning correlaciona com mortes?".
-- **Karma persistente per-species** — A pedido do design (v0.4 brainstorm), `aggression_by_species` / `pacifist_by_species` vão persistir entre runs (não só intra-run). Quando shippar, o banco precisa de uma tabela `species_lifetime_stats (slot_id, species_id, aggression, pacifist, self_defense)` que reflete o `meta_karma.json` per-slot do jogo.
-- **Migração de stack** — De PostgreSQL local para Supabase free tier (500 MB, 50k req/mês). Permite submissão direta via HTTPRequest do jogo, mantendo Google Forms como fallback.
-- **Dashboards** — Metabase ou Grafana apontando ao banco, gerando gráficos das 23 queries.
+As duas versões inicialmente planejadas já foram **implementadas** (com escopo ajustado em relação ao esboço original):
+
+- **`schema_version 5` (implementado)** — Decomposição de eventos + pontos de meta-progressão. A tabela `event_choice (run_id, floor, event_id, choice_id, gold_delta)` tira as escolhas de evento de dentro do payload aninhado e as expõe em SQL ("qual ramo da Rivalidade vence?"). O snapshot de pontos foi normalizado em três tabelas (`run_points`, `run_points_by_source`, `run_points_unlocked`) para correlacionar progressão de longo prazo com desfecho de run. (O rastreio de `boss_species` foi adiado por não ser prioridade de balanceamento atual.)
+- **`schema_version 6` (implementado)** — Detalhe "o que aconteceu nesta sala" para o tooltip do resumo de karma. Adiciona `damage_dealt` por inimigo em `battle_enemy` (HP que o inimigo tirou do jogador, complementando `damage_taken`) e a tabela `campfire_rest (run_id, floor, heal)` ("descansar ou afinar o deck?"). (A telemetria de status effects continua como candidata futura.)
+
+Próximos passos ainda em aberto:
+
+- **Telemetria de status effects** — Com Vulnerable/Burning/Charmed, uma tabela `status_effect_application (run_id, battle_id, status_id, source, applied_to, stacks, turns)` daria métricas de uso e impacto ("Burning correlaciona com mortes?").
+- **Rastreio de `boss_species`** — Persistir qual dos quatro bosses do pool apareceu em cada run, permitindo "Iara é mais letal que Curupira?".
+- **Karma persistente per-species** — Persistir `aggression_by_species` / `pacifist_by_species` entre runs num `species_lifetime_stats` por slot.
+- **Migração de stack** — De PostgreSQL local para Supabase free tier, com submissão direta via HTTPRequest e Google Forms como fallback.
+- **Dashboards** — Já implementados como camada reproduzível (matplotlib → PNG + CSVs para Power BI) neste repositório; evolução para Metabase/Grafana fica como opção.
 
 ### 8.4 Mudanças de v0.4 que afetam o pipeline (não-quebrantes)
 
@@ -503,7 +537,7 @@ project_tale/
 
 ### Apêndice B — Schema completo
 
-Arquivo `tools/schema.sql` no repositório. Cobre 9 tabelas com FKs, CHECKs, índices e seeds.
+Arquivo `sql/schema.sql` no repositório. Cobre 19 tabelas com FKs, CHECKs, índices e seeds.
 
 ### Apêndice C — Consultas de análise
 

@@ -129,6 +129,7 @@ CREATE TABLE IF NOT EXISTS battle_enemy (
     fate          TEXT NOT NULL CHECK (fate IN
                       ('killed_aggressive', 'killed_defensive', 'pacified', 'survived')),
     damage_taken  INTEGER NOT NULL DEFAULT 0,
+    damage_dealt  INTEGER NOT NULL DEFAULT 0,  -- v6: HP this enemy removed from the player
     PRIMARY KEY (battle_id, slot_index)
 );
 
@@ -149,8 +150,9 @@ CREATE TABLE IF NOT EXISTS run_defense_stats (
     block_gained        INTEGER NOT NULL DEFAULT 0 CHECK (block_gained >= 0)
 );
 
--- v5 tables (event_choice, run_points*) carried for parity; the v4 sample
--- generator does not populate them, but the schema accepts v5 payloads too.
+-- v5 tables (event_choice, run_points*) and the v6 table (campfire_rest)
+-- below. The v6 sample generator populates all of them; the schema also
+-- accepts older payloads, which simply leave the newer tables empty.
 CREATE TABLE IF NOT EXISTS event_choice (
     event_choice_id INTEGER PRIMARY KEY AUTOINCREMENT,
     run_id          TEXT NOT NULL REFERENCES run(run_id) ON DELETE CASCADE,
@@ -178,6 +180,14 @@ CREATE TABLE IF NOT EXISTS run_points_unlocked (
     PRIMARY KEY (run_id, item_id)
 );
 
+-- v6: one row per campfire where the player rested instead of removing a card.
+CREATE TABLE IF NOT EXISTS campfire_rest (
+    campfire_rest_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_id           TEXT NOT NULL REFERENCES run(run_id) ON DELETE CASCADE,
+    floor            INTEGER NOT NULL,
+    heal             INTEGER NOT NULL DEFAULT 0 CHECK (heal >= 0)
+);
+
 -- ---- Indexes -----------------------------------------------------------
 CREATE INDEX IF NOT EXISTS idx_run_outcome    ON run(outcome);
 CREATE INDEX IF NOT EXISTS idx_run_locale     ON run(locale);
@@ -190,3 +200,4 @@ CREATE INDEX IF NOT EXISTS idx_battle_run     ON battle(run_id);
 CREATE INDEX IF NOT EXISTS idx_be_species     ON battle_enemy(species_id);
 CREATE INDEX IF NOT EXISTS idx_be_fate        ON battle_enemy(fate);
 CREATE INDEX IF NOT EXISTS idx_cpc_card       ON card_play_count(card_id);
+CREATE INDEX IF NOT EXISTS idx_cfr_run        ON campfire_rest(run_id);

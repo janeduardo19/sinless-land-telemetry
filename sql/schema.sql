@@ -183,6 +183,10 @@ CREATE TABLE IF NOT EXISTS battle (
                         ('all_killed', 'all_pacified', 'mixed', 'player_died'))
 );
 
+-- `damage_dealt` (schema_version 6 / SL6:) is the HP this enemy removed
+-- FROM the player (post-block, post-parry); `damage_taken` is HP the player
+-- removed from the enemy. The column is additive and defaults to 0, so v2-v5
+-- payloads (which omit it) ingest unchanged.
 CREATE TABLE IF NOT EXISTS battle_enemy (
     battle_id     BIGINT NOT NULL REFERENCES battle(battle_id) ON DELETE CASCADE,
     species_id    TEXT NOT NULL REFERENCES species(species_id),
@@ -190,6 +194,7 @@ CREATE TABLE IF NOT EXISTS battle_enemy (
     fate          TEXT NOT NULL CHECK (fate IN
                       ('killed_aggressive', 'killed_defensive', 'pacified', 'survived')),
     damage_taken  INTEGER NOT NULL DEFAULT 0,
+    damage_dealt  INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (battle_id, slot_index)
 );
 
@@ -288,6 +293,24 @@ CREATE TABLE IF NOT EXISTS run_points_unlocked (
 
 
 -- -------------------------------------------------------------------------
+-- Campfire rests (introduced in schema_version 6 / wire SL6:)
+--
+-- One row per campfire where the player chose to REST (heal) instead of
+-- removing a card. Lets analysis answer "do players rest or thin their
+-- deck at campfires?" and "how much HP does a rest actually restore?".
+--
+-- Pre-SL6 payloads have no `campfire_rests` array; the ingester skips
+-- this table for those, so older runs remain valid.
+-- -------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS campfire_rest (
+    campfire_rest_id BIGSERIAL PRIMARY KEY,
+    run_id           TEXT NOT NULL REFERENCES run(run_id) ON DELETE CASCADE,
+    floor            SMALLINT NOT NULL,
+    heal             INTEGER NOT NULL DEFAULT 0 CHECK (heal >= 0)
+);
+
+
+-- -------------------------------------------------------------------------
 -- Indexes — pre-created for the queries you'll write most
 -- -------------------------------------------------------------------------
 CREATE INDEX IF NOT EXISTS idx_run_outcome    ON run(outcome);
@@ -309,5 +332,6 @@ CREATE INDEX IF NOT EXISTS idx_evt_choice      ON event_choice(choice_id);
 CREATE INDEX IF NOT EXISTS idx_evt_run         ON event_choice(run_id);
 CREATE INDEX IF NOT EXISTS idx_rps_source      ON run_points_by_source(source);
 CREATE INDEX IF NOT EXISTS idx_rpu_item        ON run_points_unlocked(item_id);
+CREATE INDEX IF NOT EXISTS idx_cfr_run         ON campfire_rest(run_id);
 
 COMMIT;

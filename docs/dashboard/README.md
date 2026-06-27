@@ -32,7 +32,8 @@ visual answer over the bundled synthetic data.
 | Q7 | Qual é a composição de baralho dos jogadores vencedores? | `charts/q7_winning_deck.png` |
 
 Supplementary design-tuning charts: `s1_outcome_distribution`, `s2_dead_cards`,
-`s3_difficulty_curve`, `s4_defense_usage`.
+`s3_difficulty_curve`, `s4_defense_usage`, `s5_event_choices` (v5 data),
+`s6_campfire_decision` (v6 data).
 
 ## Screenshots
 

@@ -307,10 +307,13 @@ def insert_one(db: DBAdapter, run: dict) -> str:
             )
             cur.execute(
                 f"INSERT INTO battle_enemy "
-                f"(battle_id, species_id, slot_index, fate, damage_taken) "
-                f"VALUES ({ph}, {ph}, {ph}, {ph}, {ph})",
+                f"(battle_id, species_id, slot_index, fate, damage_taken, damage_dealt) "
+                f"VALUES ({ph}, {ph}, {ph}, {ph}, {ph}, {ph})",
                 (battle_id, sp, enemy["slot"], enemy["fate"],
-                 enemy.get("damage_taken", 0)),
+                 enemy.get("damage_taken", 0),
+                 # v6: HP the enemy removed from the player. Missing in v2-v5
+                 # payloads -> defaults to 0, matching the column default.
+                 enemy.get("damage_dealt", 0)),
             )
 
     # 9. Per-card play/draw counters (schema_version >= 3). Missing
@@ -380,6 +383,16 @@ def insert_one(db: DBAdapter, run: dict) -> str:
                 f"VALUES ({ph}, {ph})",
                 (run_id, str(item_id)),
             )
+
+    # 13. Campfire rests (schema_version >= 6). Each entry is a Dictionary
+    # {floor, heal} — see RunTracker.record_campfire_rest. Missing from
+    # v1-v5 payloads, so the loop is a no-op for those.
+    for rest in run.get("campfire_rests", []):
+        cur.execute(
+            f"INSERT INTO campfire_rest (run_id, floor, heal) "
+            f"VALUES ({ph}, {ph}, {ph})",
+            (run_id, int(rest.get("floor", 0)), int(rest.get("heal", 0))),
+        )
 
     return "new"
 

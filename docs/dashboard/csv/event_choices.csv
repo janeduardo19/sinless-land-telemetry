@@ -1,0 +1,9 @@
+event_id,choice_id,picks,avg_gold_delta
+brasas_tribo,explorar,57,6.7
+brasas_tribo,ajudar,50,2.3
+brasas_tribo,ignorar,42,-0.8
+oferenda_rio,recusar,83,3.0
+oferenda_rio,aceitar,69,-1.5
+rivalidade,c3,48,-1.1
+rivalidade,c1,48,4.3
+rivalidade,c2,46,-2.1

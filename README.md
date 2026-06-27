@@ -31,12 +31,12 @@ work: schema design, idempotent ETL, schema evolution, and analytics SQL.
  ingest_runs.py  ── decode ──► validate ──► INSERT (idempotent)
    │
    ▼
- PostgreSQL  (24 tables, FKs, CHECKs, indexes)   ──►  queries.sql  ──►  Power BI
+ PostgreSQL  (19 tables, FKs, CHECKs, indexes)   ──►  queries.sql  ──►  Power BI
    └── or SQLite for a zero-setup local run
 ```
 
 Each run is encoded as a single line: `SL4:` + base64(gzip(JSON)). The version
-prefix (`SL1`…`SL5`) lets the ingester stay **forward-compatible** — an older
+prefix (`SL1`…`SL6`) lets the ingester stay **forward-compatible** — an older
 ingester extracts and decodes a newer payload and simply skips fields it
 doesn't know how to store.
 
@@ -46,14 +46,14 @@ doesn't know how to store.
 
 | Path | What it is |
 |---|---|
-| [`sql/schema.sql`](sql/schema.sql) | Production schema (PostgreSQL 13+) — 24 normalized tables, foreign keys, CHECK constraints, indexes |
+| [`sql/schema.sql`](sql/schema.sql) | Production schema (PostgreSQL 13+) — 19 normalized tables, foreign keys, CHECK constraints, indexes |
 | [`sql/schema_sqlite.sql`](sql/schema_sqlite.sql) | Zero-setup SQLite port for running the repo with no server |
 | [`sql/queries.sql`](sql/queries.sql) | The analytics layer — self-contained queries (CTEs, window functions, `FILTER`), each answering one design question |
 | [`pipeline/ingest_runs.py`](pipeline/ingest_runs.py) | The ETL job: extract → decode → validate → idempotent insert. Dialect-agnostic (Postgres or SQLite) |
 | [`pipeline/decode_runs.py`](pipeline/decode_runs.py) | Standalone decoder for inspecting a payload as JSON |
 | [`pipeline/generate_sample_data.py`](pipeline/generate_sample_data.py) | Synthetic `SL4:` payload generator (the source of the sample data) |
 | [`data/sample_runs.txt`](data/sample_runs.txt) | 400 synthetic runs, ready to ingest |
-| [`docs/telemetry-report.md`](docs/telemetry-report.md) | Full technical write-up: design rationale, schema evolution v1→v5, every query explained |
+| [`docs/telemetry-report.md`](docs/telemetry-report.md) | Full technical write-up: design rationale, schema evolution v1→v6, every query explained |
 | [`docs/dashboard/`](docs/dashboard/) | Charts (PNG) and CSVs exported for Power BI |
 | [`pipeline/generate_charts.py`](pipeline/generate_charts.py) | Generates all dashboard charts from the database |
 
@@ -121,6 +121,10 @@ carries a research-question badge and a data-driven verdict.
 |---|---|
 | ![s3](docs/dashboard/charts/s3_difficulty_curve.png) | ![s4](docs/dashboard/charts/s4_defense_usage.png) |
 
+| Event-room choices (v5) | Campfire decision (v6) |
+|---|---|
+| ![s5](docs/dashboard/charts/s5_event_choices.png) | ![s6](docs/dashboard/charts/s6_campfire_decision.png) |
+
 To regenerate: `python pipeline/generate_charts.py runs.db`
 
 ---
@@ -162,9 +166,10 @@ success ratios, and more).
 - **Idempotent ETL.** `run_id` is the primary key — re-ingesting the same file
   is a clean no-op (verified: 400 new on first load, 400 duplicates on the
   second). This makes the pipeline safe to re-run on overlapping exports.
-- **Schema versioning v1→v5.** Each version adds tables (per-battle telemetry,
+- **Schema versioning v1→v6.** Each version adds captures (per-battle telemetry,
   per-card play counters, defense stats, event choices, meta-progression
-  points) while keeping older payloads ingestable.
+  points, per-enemy damage dealt, campfire rests) while keeping older payloads
+  ingestable.
 - **Dialect-agnostic loader.** The same ingester targets PostgreSQL (production)
   or SQLite (local prototyping) by switching the connection string.
 - **Privacy by design.** Opt-in collection, zero PII, LGPD-aligned.

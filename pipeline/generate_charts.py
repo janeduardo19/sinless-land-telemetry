@@ -431,6 +431,50 @@ if not df.empty and len(df) > 1:
     ax.yaxis.grid(True, linestyle="--"); ax.set_axisbelow(True)
     save(fig, "s4_defense_usage.png")
 
+# S5 - Event-room choices (v5 data)
+print("S5: Event-room choices...")
+df = pd.read_sql("""
+    SELECT event_id, choice_id, COUNT(*) AS picks
+    FROM event_choice GROUP BY event_id, choice_id ORDER BY event_id, choice_id
+""", conn)
+if not df.empty:
+    pivot = df.pivot(index="event_id", columns="choice_id", values="picks").fillna(0)
+    fig, ax = frame("Event-Room Choices",
+                    "v5 data - which fork of each narrative event do players pick?",
+                    badge="SUPPLEMENTARY", accent=PURPLE, figsize=(10.5, 5.8))
+    bottom = [0] * len(pivot)
+    palette = [TEAL, RED, GOLD, BLUE, GREEN, PURPLE]
+    for i, col in enumerate(pivot.columns):
+        vals = pivot[col].values
+        ax.bar(pivot.index, vals, bottom=bottom, label=str(col),
+               color=palette[i % len(palette)], edgecolor=BG, linewidth=1)
+        bottom = [b + v for b, v in zip(bottom, vals)]
+    ax.set_ylabel("Times chosen"); ax.tick_params(axis="x", rotation=10)
+    ax.legend(framealpha=0, fontsize=9, ncol=len(pivot.columns), loc="upper center")
+    ax.yaxis.grid(True, linestyle="--"); ax.set_axisbelow(True)
+    save(fig, "s5_event_choices.png")
+
+# S6 - Campfire decision: rest vs remove (v6 data)
+print("S6: Campfire rest vs remove...")
+rest_n = pd.read_sql("SELECT COUNT(*) n FROM campfire_rest", conn).iloc[0]["n"]
+remove_n = pd.read_sql("SELECT COUNT(*) n FROM card_removal WHERE cost=0", conn).iloc[0]["n"]
+avg_heal = pd.read_sql("SELECT ROUND(AVG(heal),1) h FROM campfire_rest", conn).iloc[0]["h"]
+if rest_n or remove_n:
+    fig, ax = frame("Campfire Decision",
+                    "v6 data - at a campfire, do players rest (heal) or remove a card?",
+                    badge="SUPPLEMENTARY", accent=GOLD, figsize=(9.5, 5.6))
+    vals = [rest_n, remove_n]
+    bars = ax.bar(["Rest (heal)", "Remove card"], vals, color=[TEAL, RED],
+                  edgecolor=BG, linewidth=1.2, width=0.5)
+    label_bars(ax, bars, vals, dy=max(vals)*0.01)
+    ax.set_ylabel("Campfire decisions")
+    ax.yaxis.grid(True, linestyle="--"); ax.set_axisbelow(True)
+    total = rest_n + remove_n
+    pct = 100.0 * rest_n / total if total else 0
+    verdict(fig, f"{pct:.0f}% of campfire decisions are rests (avg +{avg_heal} HP); "
+                 f"the rest thin the deck.", accent=GOLD)
+    save(fig, "s6_campfire_decision.png")
+
 # ===========================================================================
 # Export CSVs for Power BI
 # ===========================================================================
@@ -444,6 +488,9 @@ csv_queries = {
     "species_morality": "SELECT s.display_name species, SUM(k.pacifist) pacified, SUM(k.aggression) attacked, SUM(k.self_defense) self_def FROM karma_per_species k JOIN species s USING(species_id) GROUP BY s.species_id",
     "run_duration": "SELECT run_id, duration_sec, outcome FROM run",
     "winning_deck": "SELECT d.card_id, COUNT(DISTINCT d.run_id) in_decks FROM deck_final d JOIN run r USING(run_id) WHERE r.outcome='boss_win' GROUP BY d.card_id ORDER BY in_decks DESC",
+    "event_choices": "SELECT event_id, choice_id, COUNT(*) picks, ROUND(AVG(gold_delta),1) avg_gold_delta FROM event_choice GROUP BY event_id, choice_id ORDER BY event_id, picks DESC",
+    "campfire_decision": "SELECT 'rest' AS decision, COUNT(*) n FROM campfire_rest UNION ALL SELECT 'remove', COUNT(*) FROM card_removal WHERE cost=0",
+    "points_by_source": "SELECT source, ROUND(AVG(amount),1) avg_amount, SUM(amount) total FROM run_points_by_source GROUP BY source ORDER BY total DESC",
     "card_play_count": "SELECT card_id, SUM(drawn) AS total_drawn, SUM(played) AS total_played, ROUND(100.0*SUM(played)/MAX(SUM(drawn),1),1) AS play_rate_pct FROM card_play_count GROUP BY card_id HAVING SUM(drawn)>=5 ORDER BY play_rate_pct",
     "battle_by_floor": "SELECT floor, encounter_type, ROUND(AVG(damage_taken),1) AS avg_damage, ROUND(AVG(duration_turns),1) AS avg_turns, COUNT(*) AS battles FROM battle GROUP BY floor, encounter_type ORDER BY floor, encounter_type",
     "defense_by_outcome": "SELECT r.outcome, ROUND(AVG(ds.dodges_triggered),1) AS avg_dodges, ROUND(AVG(ds.parries_triggered),1) AS avg_parries, ROUND(AVG(ds.dodges_successful),1) AS avg_dodge_success, ROUND(AVG(ds.parries_successful),1) AS avg_parry_success FROM run_defense_stats ds JOIN run r ON r.run_id=ds.run_id GROUP BY r.outcome",
