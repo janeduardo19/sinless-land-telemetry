@@ -33,7 +33,8 @@ INSERT INTO room_type (room_type_id, name) VALUES
     (3, 'CAMPFIRE'),
     (4, 'SHOP'),
     (5, 'BOSS'),
-    (6, 'EVENT')
+    (6, 'EVENT'),
+    (7, 'ELITE')
 ON CONFLICT (room_type_id) DO NOTHING;
 
 
@@ -117,7 +118,7 @@ CREATE TABLE IF NOT EXISTS card_acquisition (
     acquisition_id BIGSERIAL PRIMARY KEY,
     run_id         TEXT NOT NULL REFERENCES run(run_id) ON DELETE CASCADE,
     floor          SMALLINT NOT NULL,
-    source         TEXT NOT NULL CHECK (source IN ('reward', 'shop', 'treasure')),
+    source         TEXT NOT NULL CHECK (source IN ('reward', 'shop', 'treasure', 'elite_reward')),
     picked         TEXT,                          -- card id, NULL on skip
     cost           INTEGER NOT NULL DEFAULT 0     -- cruzeiros spent (shop only)
 );

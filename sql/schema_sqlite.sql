@@ -26,7 +26,7 @@ CREATE TABLE IF NOT EXISTS room_type (
 );
 INSERT OR IGNORE INTO room_type (room_type_id, name) VALUES
     (0, 'NOT_ASSIGNED'), (1, 'MONSTER'), (2, 'TREASURE'), (3, 'CAMPFIRE'),
-    (4, 'SHOP'), (5, 'BOSS'), (6, 'EVENT');
+    (4, 'SHOP'), (5, 'BOSS'), (6, 'EVENT'), (7, 'ELITE');
 
 CREATE TABLE IF NOT EXISTS species (
     species_id   TEXT PRIMARY KEY,
@@ -83,7 +83,7 @@ CREATE TABLE IF NOT EXISTS card_acquisition (
     acquisition_id INTEGER PRIMARY KEY AUTOINCREMENT,
     run_id         TEXT NOT NULL REFERENCES run(run_id) ON DELETE CASCADE,
     floor          INTEGER NOT NULL,
-    source         TEXT NOT NULL CHECK (source IN ('reward', 'shop', 'treasure')),
+    source         TEXT NOT NULL CHECK (source IN ('reward', 'shop', 'treasure', 'elite_reward')),
     picked         TEXT,
     cost           INTEGER NOT NULL DEFAULT 0
 );

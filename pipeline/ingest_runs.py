@@ -263,13 +263,21 @@ def insert_one(db: DBAdapter, run: dict) -> str:
             (run_id, int(rt_str), int(cnt)),
         )
 
-    # 5. Card acquisitions + their skipped siblings
+    # 5. Card acquisitions + their skipped siblings.
+    #    O mesmo card_id pode aparecer 2x na lista `skipped` de uma oferta
+    #    (pool pequeno pode repetir a carta ofertada) — legítimo no jogo, mas
+    #    colide com o PK (acquisition_id, card_id). Tolera o conflito em vez de
+    #    derrubar o run inteiro: ninguém quer perder telemetria histórica por
+    #    causa de uma oferta dupla. Mesmo padrão dual-backend do insert de
+    #    species acima.
     for acq in run.get("card_acquisitions", []):
         acq_id = db.insert_acquisition(cur, run_id, acq)
         for sk in acq.get("skipped", []):
             cur.execute(
                 f"INSERT INTO card_acquisition_skipped (acquisition_id, card_id) "
-                f"VALUES ({ph}, {ph})",
+                f"VALUES ({ph}, {ph}) ON CONFLICT DO NOTHING" if ph == "%s"
+                else f"INSERT OR IGNORE INTO card_acquisition_skipped "
+                     f"(acquisition_id, card_id) VALUES ({ph}, {ph})",
                 (acq_id, sk),
             )
 
