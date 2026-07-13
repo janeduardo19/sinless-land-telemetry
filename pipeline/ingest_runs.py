@@ -60,6 +60,20 @@ def decode(payload: str) -> dict:
     return json.loads(gzip.decompress(base64.b64decode(encoded)))
 
 
+def _as_dev_flag(value: Any) -> "bool | None":
+    """Normalise the v7+ `is_dev_run` payload value for the run table.
+
+    Pre-v7 payloads have no such key: `run.get("is_dev_run")` returns None,
+    which we pass straight through as SQL NULL ("unknown provenance").
+    v7+ payloads carry a JSON bool. We return a Python bool, which works
+    for both backends: psycopg2 maps it to a native BOOLEAN, and sqlite3
+    stores it in the INTEGER column as 1/0 (bool is an int subclass).
+    """
+    if value is None:
+        return None
+    return bool(value)
+
+
 # ---------------------------------------------------------------------------
 # DB driver abstraction
 # ---------------------------------------------------------------------------
@@ -105,13 +119,14 @@ class SQLiteAdapter(DBAdapter):
     def insert_run(self, cur: Any, run: dict) -> None:
         cur.execute(
             "INSERT INTO run (run_id, schema_version, locale, started_at, ended_at, "
-            "duration_sec, outcome, max_floor_reached, gold_final) "
-            "VALUES (?, ?, ?, datetime(?, 'unixepoch'), datetime(?, 'unixepoch'), ?, ?, ?, ?)",
+            "duration_sec, outcome, max_floor_reached, gold_final, is_dev_run) "
+            "VALUES (?, ?, ?, datetime(?, 'unixepoch'), datetime(?, 'unixepoch'), ?, ?, ?, ?, ?)",
             (
                 run["run_id"], run["schema_version"], run["locale"],
                 run["started_at_unix"], run["ended_at_unix"],
                 run["duration_sec"], run["outcome"],
                 run["max_floor_reached"], run.get("gold_final"),
+                _as_dev_flag(run.get("is_dev_run")),
             ),
         )
 
@@ -141,13 +156,14 @@ class PostgresAdapter(DBAdapter):
     def insert_run(self, cur: Any, run: dict) -> None:
         cur.execute(
             "INSERT INTO run (run_id, schema_version, locale, started_at, ended_at, "
-            "duration_sec, outcome, max_floor_reached, gold_final) "
-            "VALUES (%s, %s, %s, to_timestamp(%s), to_timestamp(%s), %s, %s, %s, %s)",
+            "duration_sec, outcome, max_floor_reached, gold_final, is_dev_run) "
+            "VALUES (%s, %s, %s, to_timestamp(%s), to_timestamp(%s), %s, %s, %s, %s, %s)",
             (
                 run["run_id"], run["schema_version"], run["locale"],
                 run["started_at_unix"], run["ended_at_unix"],
                 run["duration_sec"], run["outcome"],
                 run["max_floor_reached"], run.get("gold_final"),
+                _as_dev_flag(run.get("is_dev_run")),
             ),
         )
 

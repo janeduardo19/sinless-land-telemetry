@@ -69,6 +69,7 @@ CREATE TABLE IF NOT EXISTS run (
                           ('boss_win', 'died', 'abandoned', 'in_progress')),
     max_floor_reached SMALLINT NOT NULL CHECK (max_floor_reached >= 0),
     gold_final        INTEGER,                                            -- NULL on death-screen submissions
+    is_dev_run        BOOLEAN,                                            -- v7+: TRUE = developer/editor run; NULL = pre-v7 (unknown)
     ingested_at       TIMESTAMPTZ NOT NULL DEFAULT NOW()                  -- when WE received it
 );
 

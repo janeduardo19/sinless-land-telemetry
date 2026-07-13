@@ -51,6 +51,7 @@ CREATE TABLE IF NOT EXISTS run (
                           ('boss_win', 'died', 'abandoned', 'in_progress')),
     max_floor_reached INTEGER NOT NULL CHECK (max_floor_reached >= 0),
     gold_final        INTEGER,
+    is_dev_run        INTEGER,  -- v7+: 1 = developer/editor run; NULL = pre-v7 (unknown)
     ingested_at       TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
